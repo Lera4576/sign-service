@@ -1,0 +1,94 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Run tests
+        run: pytest -v
+      
+      - name: Check code coverage
+        run: |
+          pip install pytest-cov
+          pytest --cov=app --cov-report=term-missing
+
+  build-and-test:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Build Docker image
+        run: docker build -t sign-service:${{ github.sha }} .
+      
+      - name: Run container
+        run: |
+          docker run -d --name sign -p 8000:8000 sign-service:${{ github.sha }}
+          sleep 5
+      
+      - name: Test encryption
+        run: |
+          RESP=$(curl -s -X POST http://localhost:8000/encrypt \
+            -H "Content-Type: application/json" \
+            -d '{"message":"CI-test-message"}')
+          echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'encrypted' in d"
+      
+      - name: Test signature
+        run: |
+          RESP=$(curl -s -X POST http://localhost:8000/sign \
+            -H "Content-Type: application/json" \
+            -d '{"message":"CI-test-message"}')
+          echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'signature' in d"
+      
+      - name: Test encrypt-and-sign
+        run: |
+          RESP=$(curl -s -X POST http://localhost:8000/encrypt-and-sign \
+            -H "Content-Type: application/json" \
+            -d '{"message":"CI-test-message"}')
+          echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); assert 'signature' in d and 'encrypted' in d"
+      
+      - name: Cleanup
+        if: always()
+        run: docker rm -f sign || true
+
+  deploy:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+      
+      - name: Terraform Init
+        run: |
+          cd terraform
+          terraform init
+      
+      - name: Terraform Plan
+        run: |
+          cd terraform
+          terraform plan -out=tfplan
+      
+      - name: Terraform Apply
+        run: |
+          cd terraform
+          terraform apply -auto-approve tfplan

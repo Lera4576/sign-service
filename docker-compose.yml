@@ -1,0 +1,14 @@
+version: "3.9"
+services:
+  sign-service:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - keys-data:/app/keys
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      retries: 3
+volumes:
+  keys-data:
