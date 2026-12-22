@@ -19,13 +19,17 @@ resource "docker_image" "sign_service" {
   }
 }
 
+resource "docker_volume" "keys_data" {
+  name = "sign-service-keys"
+}
+
 resource "docker_container" "sign_service" {
   image = docker_image.sign_service.image_id
-  name  = "sign-service-container"
+  name  = var.container_name
 
   ports {
     internal = 8000
-    external = 8000
+    external = var.port
   }
 
   volumes {
@@ -34,16 +38,4 @@ resource "docker_container" "sign_service" {
   }
 
   restart = "unless-stopped"
-
-  healthcheck {
-    test         = ["CMD", "curl", "-f", "http://localhost:8000/health"]
-    interval     = "10s"
-    timeout      = "5s"
-    retries      = 3
-    start_period = "10s"
-  }
-}
-
-resource "docker_volume" "keys_data" {
-  name = "sign-service-keys"
 }

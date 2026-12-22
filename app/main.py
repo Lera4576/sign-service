@@ -1,11 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from app.crypto import (
-    ensure_keys, encrypt_message, decrypt_message,
+    encrypt_message, decrypt_message,
     sign_message, verify_message, encrypt_and_sign, decrypt_and_verify
 )
 
-ensure_keys()
 app = FastAPI(title="Encryption + Signature Service")
 
 class MessageRequest(BaseModel):
